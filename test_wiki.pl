@@ -129,7 +129,7 @@ tests(_Request) :-
     maplist(read_test, Inputs, Tests),
     reply_json_dict(Tests).
 
-read_test(File, _{name:Test, text:String}) :-
+read_test(File, #{name:Test, text:String}) :-
     read_file_to_string(File, String, [encoding(utf8)]),
     file_base_name(File, Base),
     file_name_extension(Test, _, Base).
@@ -156,7 +156,7 @@ approve(Request) :-
                              html:HTML,
                              dom:DOMS}),
         close(OutAp)),
-    reply_json_dict(_{result: true}).
+    reply_json_dict(#{result: true}).
 
 
 %!  wiki(+Request)
@@ -169,7 +169,7 @@ wiki(Request) :-
     text_to_html(In.text, HTML, DOM),
     approved(In.name, HTML, DOM, Approval),
     dom_pretty_string(DOM, DOMS),
-    reply_json_dict(_{name: In.name, html:HTML, dom:DOMS}.put(Approval)).
+    reply_json_dict(#{name: In.name, html:HTML, dom:DOMS}.put(Approval)).
 
 
 text_to_html(String, HTML, DOM) :-
@@ -232,11 +232,11 @@ approved(Test, HTML, DOM, Approval) :-
     ),
     dom_pretty_string(DOMAp, DOMS),
     Approval = json{ approved:
-                     _{ html:ApDict.html,
+                     #{ html:ApDict.html,
                         dom:DOMS
                       },
                      result:
-                     _{ dom:DOMOK,
+                     #{ dom:DOMOK,
                         html:HTMLOK
                       }}.
 approved(_, _, _, json{approved:null}).

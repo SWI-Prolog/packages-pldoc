@@ -902,7 +902,7 @@ wiki_faces(WithFaces, ArgNames, List, Rest) :-
           pldoc(depth_limit),
           failed_faces(WithFaces, List, Rest)).
 
-default_faces_options(_{depth:5}).
+default_faces_options(#{depth:5}).
 
 failed_faces(WithFaces) -->
     { debug(markdown(overflow), 'Depth limit exceeded', []) },
