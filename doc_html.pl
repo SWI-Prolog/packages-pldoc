@@ -1097,7 +1097,9 @@ object_page(Obj, Options) -->
     object_page_footer(Obj, Options).
 object_page(M:Name/Arity, Options) -->          % specified module, but public
     { functor(Head, Name, Arity),
-      (   predicate_property(M:Head, exported)
+      (   (   predicate_property(M:Head, exported)
+          ;   predicate_property(M:Head, multifile) % hook, e.g. error:has_type/2
+          )
       ->  module_property(M, class(library))
       ;   \+ predicate_property(M:Head, defined)
       )
@@ -2503,9 +2505,13 @@ object_name(_, directory(Dir), _) -->
     { file_base_name(Dir, Base) },
     html(Base).
 object_name(_, module(Title), _Options) -->
+    !,
     { print_message(warning,
 		    pldoc(module_comment_outside_module(Title)))
     }.
+object_name(_, Obj, _Options) -->       % e.g., a removed manual section
+    { format(string(Label), '~q', [Obj]) },
+    html(Label).
 
 pi(title, PI, Options) -->
     pi_type(PI),

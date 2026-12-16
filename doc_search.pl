@@ -331,10 +331,10 @@ search_header(For, Title, Options) -->
 %!  matching_object_table(+Objects, +Options)// is det.
 %
 %   Show a list of matching objects,   similar  to a result-set from
-%   search.
+%   search.  Objects for which there is no summary are omitted.
 
 matching_object_table(Objects, Options) -->
-    { maplist(obj_cat_sec, Objects, Pairs),
+    { convlist(obj_cat_sec, Objects, Pairs),
       group_hits(Pairs, Organized),
       option(format(Format), Options, summary)
     },
