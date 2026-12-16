@@ -512,9 +512,16 @@ module_info(File, [module(Module), public(Exports)|Options], Options) :-
     findall(PI, xref_exported_pi(File, PI), Exports).
 module_info(_, Options, Options).
 
-xref_exported_pi(Src, Name/Arity) :-
+xref_exported_pi(Src, PI) :-
     xref_exported(Src, Head),
-    functor(Head, Name, Arity).
+    (   Head = M:Plain
+    ->  atom(M),
+        callable(Plain),
+        functor(Plain, Name, Arity),
+        PI = M:Name/Arity
+    ;   functor(Head, Name, Arity),
+        PI = Name/Arity
+    ).
 
 %!  doc_hide_private(+Objs, +Public, +Options)
 %
@@ -977,6 +984,10 @@ undocumented_predicates([H|T], Options) -->
     undocumented_pred(H, Options),
     undocumented_predicates(T, Options).
 
+undocumented_pred(M:Name/Arity, Options) -->
+    !,
+    { functor(Head, Name, Arity) },
+    html(dt(class=undoc, \pred_mode(M:Head, [], _, Options))).
 undocumented_pred(Name/Arity, Options) -->
     { functor(Head, Name, Arity) },
     html(dt(class=undoc, \pred_mode(Head, [], _, Options))).
