@@ -62,7 +62,7 @@
 :- autoload(doc_search,[search_form/3]).
 :- autoload(doc_util,[atom_to_object/2,atom_pi/2]).
 :- autoload(man_index,[manual_object/5]).
-:- autoload(library(apply),[maplist/2,maplist/3,convlist/3]).
+:- autoload(library(apply),[maplist/2,maplist/3,convlist/3,exclude/3]).
 :- autoload(library(error),[permission_error/3,existence_error/2]).
 :- autoload(library(filesex),
 	    [directory_file_path/3,relative_file_name/3]).
@@ -579,8 +579,9 @@ man_page(Obj0, Options) -->                     % Manual stuff
     { full_page(Obj0, Obj),
       findall((Parent+Path)-(Obj+DOM),
 	      load_man_object(Obj, Parent, Path, DOM),
-	      Matches),
-      Matches = [_|_],
+	      Matches0),
+      Matches0 = [_|_],
+      core_matches(Obj, Matches0, Matches),
       !,
       pairs_keys(Matches, ParentPaths),
       Matches = [Parent+Path-_|_]
@@ -615,6 +616,54 @@ man_page(Obj, Options) -->                      % failure
 	   [ 'Sorry, No manual entry for ',
 	     b('~w'-[Obj])
 	   ])).
+
+%!  core_matches(+Obj, +Matches0, -Matches) is det.
+%
+%   Remove the documentation of Obj from the section of a library that
+%   re-exports Obj from a system module, e.g., abolish_all_tables/0
+%   from library(tables), if Obj is also documented elsewhere.  The
+%   re-exported documentation is in the library section for the library
+%   manual, but the built-in is documented in the core manual.
+
+core_matches(Obj, Matches0, Matches) :-
+    object_head(Obj, Head),
+    exclude(reexport_match(Head), Matches0, Matches),
+    Matches \== [],
+    !.
+core_matches(_, Matches, Matches).
+
+object_head(Obj, Head) :-
+    strip_module(Obj, _, PI),
+    (   PI = Name/Arity
+    ->  true
+    ;   PI = Name//DCGArity,
+        integer(DCGArity)
+    ->  Arity is DCGArity+2
+    ),
+    atom(Name),
+    integer(Arity),
+    functor(Head, Name, Arity).
+
+reexport_match(Head, (section(_, _, ID, _)+_)-_) :-
+    functor(Head, Name, Arity),
+    current_module(M),
+    module_property(M, class(library)),
+    module_property(M, exports(Exports)),
+    memberchk(Name/Arity, Exports),
+    predicate_property(M:Head, imported_from(From)),
+    module_property(From, class(system)),
+    module_property(M, file(File)),
+    library_section_id(File, ID),
+    !.
+
+library_section_id(File, ID) :-
+    file_base_name(File, Base0),
+    file_name_extension(Base, _, Base0),
+    (   Label = Base
+    ;   atomic_list_concat(Parts, '_', Base),
+        atomic_list_concat(Parts, Label)
+    ),
+    atom_concat('sec:', Label, ID).
 
 % Show an object if it is not private   or  it is fully qualified and we
 % want to show all fully qualified objects. Used by help/1.
