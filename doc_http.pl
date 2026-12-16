@@ -451,8 +451,10 @@ pldoc_resource(Request) :-
     http_location_by_id(pldoc_resource, ResRoot),
     memberchk(path(Path), Request),
     atom_concat(ResRoot, File, Path),
-    file(File, Local),
-    http_reply_file(pldoc(Local), [], Request).
+    (   file(File, Local)
+    ->  http_reply_file(pldoc(Local), [], Request)
+    ;   http_404([], Request)
+    ).
 
 file('pldoc.css',     'pldoc.css').
 file('pllisting.css', 'pllisting.css').
@@ -494,6 +496,7 @@ pldoc_doc(Request) :-
         expand_alias(AbsFile1, AbsFile),
         is_absolute_file_name(AbsFile)
     ->  documentation(AbsFile, Request)
+    ;   http_404([], Request)
     ).
 
 documentation(Path, Request) :-
@@ -700,13 +703,17 @@ pldoc_man(Request) :-
     ->  Param = 'CAPI'(F)
     ;   ground(Sec)
     ->  Param = section(Sec)
+    ;   existence_error(http_parameter, predicate)
     ),
-    man_param_object(Param, Obj),
-    man_title(Obj, Title),
-    reply_html_page(
-        pldoc(object(Obj)),
-        title(Title),
-        \man_page(Obj, [])).
+    (   man_param_object(Param, Obj),
+        man_title(Obj, Title),
+        reply_html_page(
+            pldoc(object(Obj)),
+            title(Title),
+            \man_page(Obj, []))
+    ->  true
+    ;   http_404([], Request)
+    ).
 
 man_title(f(Obj), Title) :-
     !,
@@ -737,16 +744,19 @@ pldoc_object(Request) :-
                     [ object(Atom, []),
                       header(Header, [default(true)])
                     ]),
-    man_param_object(object(Atom), Obj),
-    (   prolog:doc_object_title(Obj, Title)
+    (   man_param_object(object(Atom), Obj),
+        (   prolog:doc_object_title(Obj, Title)
+        ->  true
+        ;   Title = Atom
+        ),
+        edit_options(Request, EditOptions),
+        reply_html_page(
+            pldoc(object(Obj)),
+            title(Title),
+            \object_page(Obj, [header(Header)|EditOptions]))
     ->  true
-    ;   Title = Atom
-    ),
-    edit_options(Request, EditOptions),
-    reply_html_page(
-        pldoc(object(Obj)),
-        title(Title),
-        \object_page(Obj, [header(Header)|EditOptions])).
+    ;   http_404([], Request)
+    ).
 
 
 %!  pldoc_search(+Request)

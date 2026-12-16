@@ -420,7 +420,7 @@ parse_dts_upto_dd(Parser, In, Description) :-
 section_start(Path, Nr, Pos) :-
     manual_object(section(_,Nr,_,_), _, Path, _, Pos).
 
-%!  resolve_section(+SecIn, -SecOut) is det.
+%!  resolve_section(+SecIn, -SecOut) is semidet.
 %
 %   Resolve symbolic path reference and fill   in  level and section
 %   number if this information is missing.   The latter allows us to
@@ -437,9 +437,11 @@ resolve_section(section(Level, No, ID, Path),
 resolve_section(section(Level, No, ID, Spec),
 		section(Level, No, ID, Path)) :-
     ground(Spec),
-    absolute_file_name(Spec, Path,
-		       [ access(read)
-		       ]),
+    catch(absolute_file_name(Spec, Path,
+			     [ access(read),
+			       file_errors(fail)
+			     ]),
+	  error(_,_), fail),
     (   manual_object(section(Level, No, ID, Path), _, _, _, _)
     ->  true
     ;   path_allowed(Path)
@@ -1611,13 +1613,23 @@ prolog:doc_canonical_object(section(_Level, _No, ID, _Path),
 %   Produce a HREF for section objects.
 
 prolog:doc_object_href(section(ID), HREF) :-
-    nonvar(ID),
-    atom_concat('sec:', Sec, ID),
+    section_label(ID, Sec),
     http_link_to_id(pldoc_man, [section(Sec)], HREF).
 prolog:doc_object_href(section(_Level, _No, ID, _Path), HREF) :-
-    nonvar(ID),
-    atom_concat('sec:', Sec, ID),
+    section_label(ID, Sec),
     http_link_to_id(pldoc_man, [section(Sec)], HREF).
+
+%   section_label(@ID, -Sec) is semidet.
+%
+%   Sec is the label of a section with identifier ID, 'sec:Sec'.  Also
+%   accept the term sec:Sec, as found in old data.
+
+section_label(ID, Sec) :-
+    atom(ID),
+    !,
+    atom_concat('sec:', Sec, ID).
+section_label(sec:Sec, Sec) :-
+    atom(Sec).
 
 
 		 /*******************************
@@ -1646,10 +1658,16 @@ man_param_object('CAPI'(Name), c(Name)).
 man_param_object(section(Sec), section(ID)) :-
     atom_concat('sec:', Sec, ID).
 man_param_object(object(Text), Obj) :-
-    (   catch(atom_to_term(Text, Obj0, _), error(_,_), fail)
-    ->  Obj = Obj0
+    (   catch(atom_to_term(Text, Obj0, Bindings), error(_,_), fail)
+    ->  maplist(bind_variable_name, Bindings),
+        Obj = Obj0
     ;   atom_to_object(Text, Obj)
     ).
+
+%   A variable in an object is a name that starts with a capital, e.g.,
+%   `c(PL_unify_atom)`.
+
+bind_variable_name(Name=Name).
 
 %!  pldoc_href_object(+HREF, -Object) is semidet.
 %
