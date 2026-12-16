@@ -970,3 +970,17 @@ is_numbered_var(VarName, Search) :-
     number_string(_, NS),
     sub_atom(VarName, 0, 1, _, First),
     char_type(First, prolog_var_start).
+
+
+                 /*******************************
+                 *            MESSAGES          *
+                 *******************************/
+
+:- multifile
+    http:bad_request_error/2,
+    prolog:error_message//1.
+
+http:bad_request_error(bad_search(_), _).
+
+prolog:error_message(bad_search(only_not)) -->
+    [ 'A search must contain at least one term that is not negated' ].
