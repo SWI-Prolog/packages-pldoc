@@ -214,35 +214,20 @@ html_fragments([H|T], In, Out, State0, State, Options) :-
 %   clause deals with structured comments.
 
 html_fragment(fragment(Start, End, comment(structured), []),
-              In, Out, State0, [], Options) :-
+              In, Out, State0, State, Options) :-
     option(format_comments(true), Options, true),
     !,
     copy_without_trailing_white_lines(In, Start, Out, State0, State1),
     pop_state(State1, Out, In),
+    line_count(In, StartLine),
     Len is End - Start,
     read_n_codes(In, Len, Comment),
-    is_structured_comment(Comment, Prefix),
-    indented_lines(Comment, Prefix, Lines0),
-    (   section_comment_header(Lines0, Header, Lines1)
-    ->  wiki_lines_to_dom(Lines1, [], DOM),
-        phrase(pldoc_html:html(div(class(comment),
-                                   [Header|DOM])), Tokens),
-        print_html(Out, Tokens)
-    ;   stream_property(In, file_name(File)),
-        line_count(In, Line),
-        (   xref_module(File, Module)
-        ->  true
-        ;   Module = user
-        ),
-        process_modes(Lines0, Module, File:Line, Modes, Args, Lines1),
-        maplist(assert_seen_mode, Modes),
-        DOM = [\pred_dt(Modes, pubdef, []), dd(class=defbody, DOM1)],
-        wiki_lines_to_dom(Lines1, Args, DOM0),
-        strip_leading_par(DOM0, DOM1),
-        phrase(pldoc_html:html(DOM), Tokens),               % HACK
-        format(Out, '<dl class="comment">~n', []),
-        print_html(Out, Tokens),
-        format(Out, '</dl>~n', [])
+    (   is_structured_comment(Comment, Prefix),
+        format_structured_comment(Comment, Prefix, In, Out)
+    ->  State = []
+    ;   start_fragment(comment(block), In, Out, [], State2),
+        copy_codes(Comment, StartLine, Out, State2, State3),
+        end_fragment(Out, In, State3, State)
     ).
 html_fragment(fragment(Start, End, structured_comment, []),
               In, Out, State0, State, _Options) :-
@@ -274,6 +259,36 @@ html_fragment(fragment(Start, End, Class, Sub),
     html_fragments(Sub, In, Out, State2, State3, Options),
     copy_to(In, End, Out, State3, State4),  % TBD: pop-to?
     end_fragment(Out, In, State4, State).
+
+%   format_structured_comment(+Comment, +Prefix, +In, +Out) is semidet.
+%
+%   Emit the structured comment Comment as HTML.  Fails without
+%   output if Comment cannot be processed, e.g., a comment inside a
+%   term that starts with `%%`.
+
+format_structured_comment(Comment, Prefix, In, Out) :-
+    indented_lines(Comment, Prefix, Lines0),
+    (   section_comment_header(Lines0, Header, Lines1)
+    ->  wiki_lines_to_dom(Lines1, [], DOM),
+        phrase(pldoc_html:html(div(class(comment),
+                                   [Header|DOM])), Tokens),
+        print_html(Out, Tokens)
+    ;   stream_property(In, file_name(File)),
+        line_count(In, Line),
+        (   xref_module(File, Module)
+        ->  true
+        ;   Module = user
+        ),
+        process_modes(Lines0, Module, File:Line, Modes, Args, Lines1),
+        maplist(assert_seen_mode, Modes),
+        DOM = [\pred_dt(Modes, pubdef, []), dd(class=defbody, DOM1)],
+        wiki_lines_to_dom(Lines1, Args, DOM0),
+        strip_leading_par(DOM0, DOM1),
+        phrase(pldoc_html:html(DOM), Tokens),               % HACK
+        format(Out, '<dl class="comment">~n', []),
+        print_html(Out, Tokens),
+        format(Out, '</dl>~n', [])
+    ).
 
 start_fragment(atom, In, Out, State0, State) :-
     !,
@@ -323,7 +338,7 @@ pop_state(State, Out, In) :-
 
 anchor(head(_, Head), Id) :-
     callable(Head),
-    functor(Head, Name, Arity),
+    functor(Head, Name, Arity, _),
     format(atom(Id), '~w/~w', [Name, Arity]),
     (   id(Id)
     ->  fail
