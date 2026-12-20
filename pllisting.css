@@ -1,3 +1,10 @@
+/*  Goals are links to their definition or documentation.  These links
+    keep the colour of the goal and are only underlined on hover.
+*/
+
+pre.listing a			{ color: inherit; text-decoration: none; }
+pre.listing a:hover		{ text-decoration: underline; }
+
 span.goal-built_in
 { color: blue;
 }
