@@ -2284,6 +2284,9 @@ manref(PI, HREF, Options) :-
 predname(Name/Arity, PredName) :-
     !,
     format(atom(PredName), '~w/~d', [Name, Arity]).
+predname(Name//Arity, PredName) :-
+    !,
+    format(atom(PredName), '~w//~d', [Name, Arity]).
 predname(Module:Name/Arity, PredName) :-
     !,
     format(atom(PredName), '~w:~w/~d', [Module, Name, Arity]).

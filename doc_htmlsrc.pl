@@ -49,9 +49,13 @@
 :- use_module(library(http/html_write)).
 :- use_module(library(http/http_path)).
 :- use_module(library(prolog_xref)).
+:- use_module(library(uri)).
 
 :- meta_predicate
     source_to_html(+, +, :).
+
+:- multifile
+    prolog:doc_object_summary/4.
 
 
 /** <module> HTML source pretty-printer
@@ -59,13 +63,20 @@
 This module colourises Prolog  source  using   HTML+CSS  using  the same
 cross-reference based technology as used by PceEmacs.
 
-@tbd    Create hyper-links to documentation and definitions.
+Goals are linked to the definition of the predicate if it is defined in
+the same source, and otherwise to its documentation.
+
 @author Jan Wielemaker
 */
 
 :- predicate_options(source_to_html/3, 3,
                      [ format_comments(boolean),
                        header(boolean),
+                       line_numbers(boolean),
+                       links(boolean),
+                       id_prefix(atom),
+                       fragments(list),
+                       range(any),
                        skin(callable),
                        stylesheets(list),
                        title(atom)
@@ -75,7 +86,9 @@ cross-reference based technology as used by PceEmacs.
 :- thread_local
     lineno/0,                       % print line-no on next output
     nonl/0,                         % previous tag implies nl (block level)
-    id/1.                           % Emitted ids
+    id/1,                           % Emitted ids
+    head_anchor/2,                  % Offset, Id: anchor of first head
+    htmlsrc_option/1.               % Options for this conversion
 
 %!  source_to_html(+In:filename, +Out, :Options) is det.
 %
@@ -86,6 +99,33 @@ cross-reference based technology as used by PceEmacs.
 %     * format_comments(+Boolean)
 %     If =true= (default), use PlDoc formatting for structured
 %     comments.
+%
+%     * line_numbers(+Boolean)
+%     If =true= (default), start each line with its line number.
+%
+%     * links(+Boolean)
+%     If =true= (default), the name of a goal links to the first
+%     clause of the predicate if it is defined in Src and otherwise
+%     to its documentation, if there is any.
+%
+%     * id_prefix(+Prefix)
+%     Prefix the `id` attributes of the anchors, as well as the
+%     links to them, with Prefix.  This keeps the ids unique if a
+%     page holds multiple sources.  Default is no prefix.
+%
+%     * fragments(+Fragments)
+%     Colour using Fragments rather than the result of
+%     colour_fragments/2 on Src.  This allows colouring the
+%     source using a different text with the same layout, for
+%     example a text in which parts that are not Prolog are
+%     replaced by white space.
+%
+%     * range(+Start-End)
+%     Only emit the part of Src between the character offsets
+%     Start and End.  Fragments in this range must not start
+%     before Start or end after End.  Anchors are only created
+%     for the first clause of a predicate in Src, also if it is
+%     not in the range.
 %
 %   Other options are passed to the following predicates:
 %
@@ -113,18 +153,22 @@ source_to_html(Src, stream(Out), MOptions) :-
     retractall(lineno),             % play safe
     retractall(nonl),               % play safe
     retractall(id(_)),
-    colour_fragments(Src, Fragments),
+    (   option(fragments(Fragments), Options)
+    ->  true
+    ;   colour_fragments(Src, Fragments)
+    ),
     setup_call_cleanup(
         ( open_source(Src, In),
-          asserta(user:thread_message_hook(_,_,_), Ref)
+          asserta(user:thread_message_hook(_,_,_), Ref),
+          init_settings(Fragments, Options)
         ),
         ( print_html_head(Out, HeadOptions),
-          html_fragments(Fragments, In, Out, [], State, Options),
-          copy_rest(In, Out, State, State1),
-          pop_state(State1, Out, In)
+          html_range(Fragments, In, Out, Options)
         ),
         ( erase(Ref),
-          close(In)
+          close(In),
+          retractall(htmlsrc_option(_)),
+          retractall(head_anchor(_,_))
         )),
     print_html_footer(Out, Options).
 source_to_html(Src, FileSpec, Options) :-
@@ -133,6 +177,63 @@ source_to_html(Src, FileSpec, Options) :-
         open(OutFile, write, Out, [encoding(utf8)]),
         source_to_html(Src, stream(Out), Options),
         close(Out)).
+
+%   html_range(+Fragments, +In, +Out, +Options) is det.
+%
+%   Emit In, or the part of it selected by the option range(Start-End),
+%   as HTML.
+
+html_range(Fragments0, In, Out, Options) :-
+    option(range(Start-End), Options),
+    !,
+    read_to(In, Start, _),
+    include(fragment_in(Start, End), Fragments0, Fragments),
+    html_fragments(Fragments, In, Out, [], State, Options),
+    copy_to(In, End, Out, State, State1),
+    pop_state(State1, Out, In).
+html_range(Fragments, In, Out, Options) :-
+    html_fragments(Fragments, In, Out, [], State, Options),
+    copy_rest(In, Out, State, State1),
+    pop_state(State1, Out, In).
+
+fragment_in(Start, End, fragment(S, E, _, _)) :-
+    S >= Start,
+    E =< End.
+
+%   init_settings(+Fragments, +Options) is det.
+%
+%   Record the options that affect the HTML of fragments and the
+%   anchors for the first head of each predicate in Fragments.
+
+init_settings(Fragments, Options) :-
+    retractall(htmlsrc_option(_)),
+    retractall(head_anchor(_,_)),
+    option(id_prefix(Prefix), Options, ''),
+    assertz(htmlsrc_option(id_prefix(Prefix))),
+    (   option(line_numbers(false), Options)
+    ->  true
+    ;   assertz(htmlsrc_option(line_numbers))
+    ),
+    (   option(links(false), Options)
+    ->  true
+    ;   assertz(htmlsrc_option(links))
+    ),
+    findall(Start-PI, head_fragment(Fragments, Start, PI), Pairs),
+    keysort(Pairs, ByStart),
+    sort(2, @<, ByStart, First),        % first head for each PI
+    forall(member(Start-PI, First),
+           ( pi_id(PI, Id),
+             assertz(head_anchor(Start, Id))
+           )).
+
+head_fragment(Fragments, Start, Name/Arity) :-
+    sub_term(fragment(Start, _, head(_, Head), _), Fragments),
+    callable(Head),
+    functor(Head, Name, Arity, _).
+
+pi_id(Name/Arity, Id) :-
+    htmlsrc_option(id_prefix(Prefix)),
+    format(atom(Id), '~w~w/~w', [Prefix, Name, Arity]).
 
 open_source(Id, Stream) :-
     prolog:xref_open_source(Id, Stream),
@@ -297,12 +398,22 @@ start_fragment(atom, In, Out, State0, State) :-
     ->  start_fragment(quoted_atom, In, Out, State0, State)
     ;   State = [nop|State0]
     ).
-start_fragment(Class, _, Out, State, [Push|State]) :-
+start_fragment(Class, _, Out, State, [goal_link(Tag)|State]) :-
+    Class = goal(_, Goal),
+    element(Class, Tag, CSSClass),
+    goal_href(Goal, HREF),
+    !,
+    format(Out, '<~w class="~w"><a href="', [Tag, CSSClass]),
+    html_quoted_attribute(Out, HREF),
+    format(Out, '">', []).
+start_fragment(Class, In, Out, State, [Push|State]) :-
     element(Class, Tag, CSSClass),
     !,
     Push =.. [Tag,class(CSSClass)],
-    (   anchor(Class, ID)
-    ->  format(Out, '<~w id="~w" class="~w">', [Tag, ID, CSSClass])
+    (   anchor(Class, In, ID)
+    ->  format(Out, '<~w id="', [Tag]),
+        html_quoted_attribute(Out, ID),
+        format(Out, '" class="~w">', [CSSClass])
     ;   format(Out, '<~w class="~w">', [Tag, CSSClass])
     ).
 start_fragment(Class, _, Out, State, [span(class(SpanClass))|State]) :-
@@ -310,6 +421,10 @@ start_fragment(Class, _, Out, State, [span(class(SpanClass))|State]) :-
     format(Out, '<span class="~w">', [SpanClass]).
 
 end_fragment(_, _, [nop|State], State) :- !.
+end_fragment(Out, _, [goal_link(Tag)|State], State) :-
+    !,
+    retractall(nonl),
+    format(Out, '</a></~w>', [Tag]).
 end_fragment(Out, In, [span(class(directive))|State], State) :-
     !,
     copy_full_stop(In, Out),
@@ -330,35 +445,91 @@ pop_state(State, Out, In) :-
     pop_state(State1, Out, In).
 
 
-%!  anchor(+Class, -Label) is semidet.
+%!  anchor(+Class, +In, -Label) is semidet.
 %
-%   True when Label is the =id= we   must  assign to the fragment of
-%   class Class. This that  the  first   definition  of  a head with
-%   the id _name/arity_.
+%   True when Label is the =id= we must  assign to the fragment of class
+%   Class that starts at the current position  of In. This provides the
+%   first definition of a head with the id _name/arity_.
 
-anchor(head(_, Head), Id) :-
-    callable(Head),
-    functor(Head, Name, Arity, _),
-    format(atom(Id), '~w/~w', [Name, Arity]),
+anchor(head(_, _), In, Id) :-
+    character_count(In, Here),
+    head_anchor(Here, Id),
     (   id(Id)
     ->  fail
     ;   assertz(id(Id))
     ).
 
 mode_anchor(Out, Mode) :-
-    mode_anchor_name(Mode, Id),
+    mode_id(Mode, Id),
     (   id(Id)
     ->  true
     ;   format(Out, '<span id="~w"><span>', [Id]),
         assertz(id(Id))
     ).
 
+%   The HTML for a structured comment holds an anchor for each mode,
+%   but without our id_prefix.  If there is a prefix, the head gets
+%   the anchor.
+
 assert_seen_mode(Mode) :-
+    htmlsrc_option(id_prefix('')),
+    !,
     mode_anchor_name(Mode, Id),
     (   id(Id)
     ->  true
     ;   assertz(id(Id))
     ).
+assert_seen_mode(_).
+
+mode_id(Mode, Id) :-
+    mode_anchor_name(Mode, Id0),
+    htmlsrc_option(id_prefix(Prefix)),
+    atom_concat(Prefix, Id0, Id).
+
+%!  goal_href(+Goal, -HREF) is semidet.
+%
+%   HREF links to the definition of the predicate of Goal.  This is
+%   the first clause if the predicate is defined in the source and
+%   otherwise its documentation.
+
+goal_href(Goal, HREF) :-
+    htmlsrc_option(links),
+    callable(Goal),
+    functor(Goal, Name, Arity, _),
+    catch(pi_href(Name/Arity, HREF), _, fail).
+
+pi_href(PI, HREF) :-
+    pi_id(PI, Id),
+    head_anchor(_, Id),
+    !,
+    uri_encoded(fragment, Id, Encoded),
+    atom_concat(#, Encoded, HREF).
+pi_href(PI, HREF) :-
+    documented_pi(PI, DocPI),
+    !,
+    pldoc_html:manref(DocPI, HREF, []).
+
+%   documented_pi(+PI, -DocPI) is semidet.
+%
+%   DocPI is how PI appears in the manual.  A non-terminal is
+%   documented as Name//Arity.
+
+documented_pi(Name/Arity, Name/Arity) :-
+    prolog:doc_object_summary(Name/Arity, _, _, _),
+    !.
+documented_pi(Name/Arity, Name//DCGArity) :-
+    Arity >= 2,
+    DCGArity is Arity - 2,
+    prolog:doc_object_summary(Name//DCGArity, _, _, _),
+    !.
+
+%   html_quoted_attribute(+Out, +Text) is det.
+%
+%   Write Text to Out, escaped for use in a double-quoted attribute.
+
+html_quoted_attribute(Out, Text) :-
+    phrase(html_write:html_quoted_attribute(Text), Tokens),
+    print_html(Out, Tokens).
 
 %!  copy_to(+In:stream, +End:int, +Out:stream, +State) is det.
 %
@@ -495,7 +666,10 @@ write_codes([H|T], L0, Out) :-
 content_escape(_, Out, L, _) :-
     (   lineno
     ->  retractall(lineno),
-        write_line_no(L, Out),
+        (   htmlsrc_option(line_numbers)
+        ->  write_line_no(L, Out)
+        ;   true
+        ),
         fail
     ;   fail
     ).
