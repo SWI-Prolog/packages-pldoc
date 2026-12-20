@@ -116,6 +116,7 @@
 :- use_module(pldoc(doc_search)).
 :- use_module(pldoc(doc_util)).
 :- use_module(pldoc(doc_wiki)).
+:- autoload(pldoc(doc_htmlsrc), [colour_code_blocks/3]).
 :- use_module(library(dcg/high_order)).
 :- use_module(library(dcg/basics)).
 
@@ -658,7 +659,8 @@ file_header(File, Options) -->
       string_codes(Comment, Codes),
       indented_lines(Codes, Prefixes, Lines),
       section_comment_header(Lines, _Header, Lines1),
-      wiki_lines_to_dom(Lines1, [], DOM)
+      wiki_lines_to_dom(Lines1, [], DOM0),
+      colour_code(DOM0, File, module, Options, DOM)
     },
     html(DOM).
 file_header(File, Options) -->
@@ -840,7 +842,10 @@ object(Obj, Pairs, Mode0, Mode, Options) -->
     { is_pi(Obj),
       !,
       maplist(pred_dom(Obj, Options), Pairs, DOMS),
-      append(DOMS, DOM)
+      append(DOMS, DOM0),
+      Pairs = [(File:_)-_|_],
+      strip_module(Obj, _, PI),
+      colour_code(DOM0, File, PI, Options, DOM)
     },
     need_mode(dl, Mode0, Mode),
     html(DOM).
@@ -2121,6 +2126,124 @@ term(_, Term, Bindings) -->
 
 
 		 /*******************************
+		 *          CODE BLOCKS         *
+		 *******************************/
+
+%!  colour_code(+DOM0, +File, +Scope, +Options, -DOM) is det.
+%
+%   Colour the Prolog code blocks of DOM0, the DOM of a comment or wiki
+%   page from File,  using  colour_code_blocks/3.  Blocks  marked  as
+%   `prolog` and blocks without a language are Prolog unless they have
+%   a syntax error.  If File  is   a  Prolog  source,  the blocks are
+%   coloured as if it is loaded, which makes its exported predicates and
+%   operators known.  Code is not coloured without a server (help/1).
+%
+%   Scope makes the ids of the clause heads in the blocks unique on the
+%   page and stable: these are `code:Scope:PI`, or `code:PI` if Scope
+%   is `-`.  Scope is the documented predicate, `module` for the module
+%   comment or the base name of an included wiki file.
+
+colour_code(DOM0, File, Scope, Options, DOM) :-
+    \+ option(server(false), Options),
+    \+ option(link_scheme(_), Options),
+    phrase(code_blocks(DOM0), Blocks),
+    Blocks \== [],
+    code_prelude(File, Prelude),
+    (   Scope == (-)
+    ->  Prefix = 'code:'
+    ;   scope_text(Scope, Text),
+	atomic_list_concat([code, Text, ''], :, Prefix)
+    ),
+    catch(colour_code_blocks(Blocks, Coloured,
+			     [ prelude(Prelude),
+			       id_prefix(Prefix)
+			     ]),
+	  E, (print_message(warning, E), fail)),
+    !,
+    replace_code_blocks(DOM0, DOM, Coloured, []).
+colour_code(DOM, _, _, _, DOM).
+
+scope_text(Name/Arity, Text) :-
+    !,
+    format(atom(Text), '~a/~d', [Name, Arity]).
+scope_text(Name//Arity, Text) :-
+    !,
+    format(atom(Text), '~a//~d', [Name, Arity]).
+scope_text(Scope, Scope).
+
+%   code_blocks(+DOM)// collects the text of the code blocks in DOM in
+%   the order of replace_code_blocks/4.
+
+code_blocks(pre(Attrs, Text)) -->
+    { code_attrs(Attrs),
+      text(Text)
+    },
+    !,
+    [Text].
+code_blocks(List) -->
+    { is_list(List) },
+    !,
+    sequence(code_blocks, List).
+code_blocks(T) -->
+    { compound(T),
+      \+ T = \_,
+      !,
+      compound_name_arguments(T, _, Args)
+    },
+    sequence(code_blocks, Args).
+code_blocks(_) -->
+    [].
+
+code_attrs(class(code)) :- !.
+code_attrs(Attrs) :-
+    is_list(Attrs),
+    memberchk(class(code), Attrs),
+    (   memberchk(ext(Ext), Attrs)
+    ->  memberchk(Ext, ['', prolog])
+    ;   true
+    ).
+
+text(Text) :-
+    (   string(Text)
+    ->  true
+    ;   atom(Text)
+    ).
+
+code_prelude(File, Prelude) :-
+    atom(File),
+    file_name_extension(_, Ext, File),
+    user:prolog_file_type(Ext, prolog),
+    !,
+    format(string(Prelude), ':- use_module(~q).', [File]).
+code_prelude(_, "").
+
+replace_code_blocks(pre(Attrs, Text), Pre, [C|T], T) :-
+    code_attrs(Attrs),
+    text(Text),
+    !,
+    (   C == (-)
+    ->  Pre = pre(Attrs, Text)
+    ;   (   is_list(Attrs)
+	->  selectchk(class(code), Attrs, Attrs1)
+	;   Attrs1 = []
+	),
+	Pre = pre([class([code, 'prolog-src'])|Attrs1], C)
+    ).
+replace_code_blocks(List0, List, L0, L) :-
+    is_list(List0),
+    !,
+    foldl(replace_code_blocks, List0, List, L0, L).
+replace_code_blocks(T0, T, L0, L) :-
+    compound(T0),
+    \+ T0 = \_,
+    !,
+    compound_name_arguments(T0, Name, Args0),
+    foldl(replace_code_blocks, Args0, Args, L0, L),
+    compound_name_arguments(T, Name, Args).
+replace_code_blocks(T, T, L, L).
+
+
+		 /*******************************
 		 *             PREDREF          *
 		 *******************************/
 
@@ -2812,11 +2935,13 @@ include(File, image, Options) -->
 		 ]))
     ;   html(img(Attrs))
     ).
-include(File, wiki, _Options) -->       % [[file.txt]] is included
+include(File, wiki, Options) -->        % [[file.txt]] is included
     { access_file(File, read),
       !,
       read_file_to_codes(File, String, []),
-      wiki_codes_to_dom(String, [], DOM)
+      wiki_codes_to_dom(String, [], DOM0),
+      file_base_name(File, Base),
+      colour_code(DOM0, File, Base, Options, DOM)
     },
     html(DOM).
 include(File, _Type, Options) -->
@@ -2905,7 +3030,8 @@ doc_for_wiki_file(FileSpec, Options) :-
 reply_wiki_page(File, String, Options) :-
     wiki_codes_to_dom(String, [], DOM0),
     title(DOM0, File, Title),
-    insert_edit_button(DOM0, File, DOM, Options),
+    colour_code(DOM0, File, -, Options, DOM1),
+    insert_edit_button(DOM1, File, DOM, Options),
     reply_html_page(pldoc(wiki),
 		    title(Title),
 		    [ \html_requires(pldoc)
