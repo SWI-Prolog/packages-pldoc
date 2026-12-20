@@ -58,6 +58,7 @@
 
 :- multifile
     prolog:doc_object_summary/4,
+    prolog:doc_source_head//1,
     prolog:xref_source_identifier/2,
     prolog:xref_open_source/2.
 
@@ -268,6 +269,11 @@ is_meta(skin).
 %           Called using call(Closure, Where, Out), where Where
 %           is one of =header= or =footer=.  These calls are made
 %           just after opening =body= and before closing =body=.
+%
+%   If the page has a header, the  hook prolog:doc_source_head//1 is
+%   called with Options to add elements   to  the HTML =head=, e.g.,
+%   stylesheets and scripts that make the page follow the site's
+%   colour theme.
 
 print_html_head(Out, Options) :-
     option(header(true), Options, true),
@@ -282,11 +288,18 @@ print_html_head(Out, Options) :-
     format(Out, '    <title>~w</title>~n', [Title]),
     forall(member(Sheet, Sheets),
            format(Out, '    <link rel="stylesheet" type="text/css" href="~w">~n', [Sheet])),
+    source_head_hook(Out, Options),
     format(Out, '  </head>~n', []),
     format(Out, '<body>~n', []),
     skin_hook(Out, header, Options).
 print_html_head(Out, Options) :-
     skin_hook(Out, header, Options).
+
+source_head_hook(Out, Options) :-
+    phrase(prolog:doc_source_head(Options), Tokens),
+    !,
+    print_html(Out, Tokens).
+source_head_hook(_, _).
 
 print_html_footer(Out, Options) :-
     option(header(true), Options, true),
