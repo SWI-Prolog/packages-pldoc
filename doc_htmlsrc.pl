@@ -34,7 +34,8 @@
 */
 
 :- module(pldoc_htmlsrc,
-          [ source_to_html/3            % +Source, +Out, +Options
+          [ source_to_html/3,           % +Source, +Out, +Options
+            colour_code_blocks/3        % +Blocks, -Coloured, +Options
           ]).
 :- use_module(library(apply)).
 :- use_module(library(option)).
@@ -50,18 +51,22 @@
 :- use_module(library(http/http_path)).
 :- use_module(library(prolog_xref)).
 :- use_module(library(uri)).
+:- use_module(library(sgml)).
 
 :- meta_predicate
     source_to_html(+, +, :).
 
 :- multifile
-    prolog:doc_object_summary/4.
+    prolog:doc_object_summary/4,
+    prolog:xref_source_identifier/2,
+    prolog:xref_open_source/2.
 
 
 /** <module> HTML source pretty-printer
 
 This module colourises Prolog  source  using   HTML+CSS  using  the same
-cross-reference based technology as used by PceEmacs.
+cross-reference based technology as used by PceEmacs.  Besides files, it
+colours code blocks of documentation: see colour_code_blocks/3.
 
 Goals are linked to the definition of the predicate if it is defined in
 the same source, and otherwise to its documentation.
@@ -758,3 +763,282 @@ css_class(Term, Class) :-
 element(_,_,_).                         % term expanded
 
 
+
+
+                 /*******************************
+                 *          CODE BLOCKS         *
+                 *******************************/
+
+:- thread_local
+    code_text/3.                        % Id, Kind, Text
+
+prolog:xref_source_identifier(code_blocks(Id, Kind), code_blocks(Id, Kind)).
+prolog:xref_open_source(code_blocks(Id, Kind), Stream) :-
+    code_text(Id, Kind, Text),
+    open_string(Text, Stream).
+
+%!  colour_code_blocks(+Blocks:list(text), -Coloured:list, +Options) is det.
+%
+%   Colour  the  code  blocks  of  a  document,  for  example  the  `pre`
+%   elements of a manual page.  The  blocks   are  coloured  as  one
+%   source, so a query can refer to   a  predicate defined in an earlier
+%   block. Coloured is a list with an element  for each block of Blocks:
+%   either a list of element/3 terms (see load_html/3) that is the
+%   content of the `pre` element, or `-` if the block is not Prolog.
+%
+%   A block that has a line starting   with  `?-` holds queries. A query
+%   starts at such a line and ends at   the first line that ends in `.`.
+%   The other lines are answers. These are  not coloured and appear in a
+%   `span` of class `answer`.  Other blocks are programs.
+%
+%   Options:
+%
+%     - classify(+Boolean)
+%       If `true` (default), blocks that are not Prolog are recognised:
+%       a program with a syntax error or a block with a query that has
+%       a syntax error.  If `false`, all blocks are Prolog.
+%     - prelude(+Text)
+%       Program text that precedes the blocks, but is not shown.  For
+%       example, `:- use_module(library(clpfd)).` makes the operators
+%       of library(clpfd) known.
+%     - highlight(+PIs)
+%       Wrap the name of calls to a predicate in the list PIs
+%       (Name/Arity) in a `span` of class `highlight`, or the class
+%       given by the option highlight_class(+Class).
+%
+%   The options id_prefix(+Prefix) and links(+Boolean) are passed to
+%   source_to_html/3.
+
+colour_code_blocks(Blocks0, Coloured, Options) :-
+    maplist(text_to_string, Blocks0, Blocks),
+    maplist(block_kind, Blocks, Kinds0),
+    colour_blocks(Blocks, Kinds0, Coloured, Options).
+
+block_kind(Block, Kind) :-
+    split_string(Block, "\n", "", Lines),
+    (   member(L, Lines),
+        string_concat("?-", _, L)
+    ->  Kind = query
+    ;   Kind = program
+    ).
+
+colour_blocks(Blocks, Kinds, Coloured, _Options) :-
+    \+ memberchk(program, Kinds),
+    \+ memberchk(query, Kinds),
+    !,
+    maplist(not_prolog, Blocks, Coloured).
+colour_blocks(Blocks, Kinds0, Coloured, Options) :-
+    flag(pldoc_code_blocks, Id, Id+1),
+    option(prelude(Prelude0), Options, ""),
+    text_to_string(Prelude0, Prelude),
+    string_length(Prelude, PreludeLen),
+    Start is PreludeLen+1,
+    foldl(block_range, Blocks, Ranges, Start, _),
+    atomic_list_concat([Prelude|Blocks], '\n', Text0),
+    string_concat(Text0, "\n", Text),
+    setup_call_cleanup(
+        asserta(code_text(Id, text, Text), Ref),
+        colour_blocks(Id, Text, Prelude, Blocks, Ranges, Kinds0, Coloured,
+                      Options),
+        erase(Ref)).
+
+colour_blocks(Id, Text, Prelude, Blocks, Ranges, Kinds0, Coloured, Options) :-
+    maplist(block_code, Blocks, Kinds0, Codes),
+    atomic_list_concat([Prelude|Codes], '\n', Code0),
+    string_concat(Code0, "\n", Code),
+    setup_call_cleanup(
+        asserta(code_text(Id, code, Code), Ref),
+        colour_fragments(code_blocks(Id, code), Fragments0),
+        ( erase(Ref),
+          xref_clean(code_blocks(Id, code))
+        )),
+    (   option(classify(false), Options)
+    ->  Kinds = Kinds0
+    ;   maplist(checked_kind(Fragments0), Kinds0, Ranges, Kinds)
+    ),
+    (   Kinds == Kinds0
+    ->  answer_fragments(Text, Code, Kinds, Ranges, Answers),
+        append(Fragments0, Answers, Fragments1),
+        sort(1, @=<, Fragments1, Fragments2),
+        maplist(top_fragment(Code), Fragments2, Fragments3),
+        option(highlight(PIs), Options, []),
+        option(highlight_class(Class), Options, highlight),
+        maplist(highlight_fragment(PIs, Class), Fragments3, Fragments),
+        maplist(block_html(code_blocks(Id, text), Fragments, Options),
+                Kinds, Ranges, Coloured)
+    ;   colour_blocks(Id, Text, Prelude, Blocks, Ranges, Kinds, Coloured,
+                      Options)
+    ).
+
+not_prolog(_, -).
+
+block_range(Block, Start-End, Start, Next) :-
+    string_length(Block, Len),
+    End is Start+Len,
+    Next is End+1.
+
+%   checked_kind(+Fragments, +Kind0, +Range, -Kind)
+%
+%   A block with a syntax error is not Prolog.  In a block with
+%   queries, the answers are blanked and only the queries are checked.
+
+checked_kind(Fragments, Kind, Start-End, text) :-
+    Kind \== text,
+    sub_term(F, Fragments),
+    nonvar(F),
+    F = fragment(S, _, Class, _),
+    nonvar(Class),
+    Class = syntax_error(_, _),
+    S >= Start,
+    S < End,
+    !.
+checked_kind(_, Kind, _, Kind).
+
+%   block_code(+Block, +Kind, -Code) is det.
+%
+%   Code is Block with all text that is not Prolog replaced by white
+%   space: all of a text block and the answers of a query block.
+
+block_code(Block, program, Block) :-
+    !.
+block_code(Block, query, Code) :-
+    !,
+    split_string(Block, "\n", "", Lines0),
+    query_lines(Lines0, out, Lines),
+    atomic_list_concat(Lines, '\n', Code).
+block_code(Block, text, Code) :-
+    blank(Block, Code).
+
+query_lines([], _, []).
+query_lines([H|T0], State0, [L|T]) :-
+    (   string_concat("?-", _, H)
+    ->  State1 = in
+    ;   State1 = State0
+    ),
+    (   State1 == in
+    ->  L = H,
+        (   query_end(H)
+        ->  State = out
+        ;   State = in
+        )
+    ;   blank(H, L),
+        State = out
+    ),
+    query_lines(T0, State, T).
+
+query_end(Line) :-
+    split_string(Line, "", " \t", [L0]),
+    (   sub_string(L0, B, _, _, "%")
+    ->  sub_string(L0, 0, B, _, L1),
+        split_string(L1, "", " \t", [L])
+    ;   L = L0
+    ),
+    string_concat(_, ".", L).
+
+blank(Text, Blank) :-
+    string_codes(Text, Codes),
+    maplist(blank_code, Codes, Blanks),
+    string_codes(Blank, Blanks).
+
+blank_code(0'\n, 0'\n) :- !.
+blank_code(_, 0' ).
+
+%   answer_fragments(+Text, +Code, +Kinds, +Ranges, -Fragments) is det.
+%
+%   Fragments are fragment(Start, End, answer, []) terms for the lines of
+%   query blocks that hold text in Text and are blank in Code.
+
+answer_fragments(Text, Code, Kinds, Ranges, Fragments) :-
+    split_string(Text, "\n", "", TLines),
+    split_string(Code, "\n", "", CLines),
+    foldl(answer_line, TLines, CLines, Fragments0, 0, _),
+    include(in_query_block(Kinds, Ranges), Fragments0, Fragments).
+
+answer_line(TLine, CLine, Fragment, Start, Next) :-
+    string_length(TLine, Len),
+    Next is Start+Len+1,
+    (   TLine \== CLine,
+        split_string(TLine, "", " \t", [Content]),
+        Content \== ""
+    ->  End is Start+Len,
+        Fragment = fragment(Start, End, answer, [])
+    ;   Fragment = none
+    ).
+
+in_query_block(Kinds, Ranges, fragment(S, _, _, _)) :-
+    nth1(I, Ranges, Start-End),
+    S >= Start,
+    S < End,
+    !,
+    nth1(I, Kinds, query).
+
+%   top_fragment(+Code, +Fragment0, -Fragment)
+%
+%   source_to_html/3 renders a directive as a block element and omits
+%   the newline after it.  Code blocks render queries and directives
+%   as normal text, using the classes `query` and `decl`.
+
+top_fragment(Code, fragment(S,E,directive,Sub), fragment(S,E,Class,Sub)) :-
+    !,
+    (   sub_string(Code, S, 2, _, "?-")
+    ->  Class = query
+    ;   Class = decl
+    ).
+top_fragment(_, Fragment, Fragment).
+
+%   highlight_fragment(+PIs, +Class, +Fragment0, -Fragment)
+%
+%   Wrap the name of calls to PIs in a fragment of class Class.
+
+highlight_fragment([], _, Fragment, Fragment) :-
+    !.
+highlight_fragment(PIs, Class, fragment(S,E,C,Sub0), Fragment) :-
+    maplist(highlight_fragment(PIs, Class), Sub0, Sub),
+    (   C = goal(_, Goal),
+        highlight_goal(Goal, PIs)
+    ->  Fragment = fragment(S,E,Class,[fragment(S,E,C,Sub)])
+    ;   Fragment = fragment(S,E,C,Sub)
+    ).
+
+highlight_goal(Goal, PIs) :-
+    callable(Goal),
+    functor(Goal, Name, Arity, _),
+    (   memberchk(Name/Arity, PIs)
+    ->  true
+    ;   Name == (>>)                    % yall lambda
+    ->  memberchk((>>)/_, PIs)
+    ).
+
+%   block_html(+Src, +Fragments, +Options, +Kind, +Range, -Content)
+
+block_html(_, _, _, text, _, -) :-
+    !.
+block_html(Src, Fragments, Options, _, Range, Content) :-
+    option(id_prefix(Prefix), Options, ''),
+    option(links(Links), Options, true),
+    with_output_to(
+        string(HTML),
+        source_to_html(Src, stream(current_output),
+                       [ header(false),
+                         title(code),
+                         line_numbers(false),
+                         format_comments(false),
+                         links(Links),
+                         fragments(Fragments),
+                         range(Range),
+                         id_prefix(Prefix)
+                       ])),
+    load_html(string(HTML), DOM, [space(preserve)]),
+    DOM = [element(pre, _, Content0)],
+    strip_leading_newline(Content0, Content).
+
+strip_leading_newline([H0|T], Content) :-
+    atom(H0),
+    sub_atom(H0, 0, 1, _, '\n'),
+    !,
+    sub_atom(H0, 1, _, 0, H),
+    (   H == ''
+    ->  Content = T
+    ;   Content = [H|T]
+    ).
+strip_leading_newline(Content, Content).

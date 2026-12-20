@@ -60,9 +60,10 @@
 	    ]).
 :- autoload(doc_process,[doc_comment/4]).
 :- autoload(doc_search,[search_form/3]).
+:- autoload(doc_htmlsrc,[colour_code_blocks/3]).
 :- autoload(doc_util,[atom_to_object/2,atom_pi/2]).
 :- autoload(man_index,[manual_object/5]).
-:- autoload(library(apply),[maplist/2,maplist/3,convlist/3,exclude/3]).
+:- autoload(library(apply),[maplist/2,maplist/3,convlist/3,exclude/3,foldl/5]).
 :- autoload(library(error),[permission_error/3,existence_error/2]).
 :- autoload(library(filesex),
 	    [directory_file_path/3,relative_file_name/3]).
@@ -851,8 +852,9 @@ man_match(xpce, xpce, _) -->
 man_match(root, root, _) -->
     !,
     man_overview([]).
-man_match((Parent+Path)-(Obj+DOM), Obj, Options) -->
+man_match((Parent+Path)-(Obj+DOM0), Obj, Options) -->
     { \+ option(synopsis(false), Options),
+      colour_code(DOM0, Path, Options, DOM),
       DOM = [element(dt,A,C0)|DD],
       convlist(dt_obj, DOM, Objs),
       option(link_source(Link), Options, true),
@@ -868,8 +870,69 @@ man_match((Parent+Path)-(Obj+DOM), Obj, Options) -->
 	     | DD
 	     ], Path, Options),
     object_footer(Objs, Options).
-man_match((_Parent+Path)-(Obj+DOM), Obj, Options) -->
+man_match((_Parent+Path)-(Obj+DOM0), Obj, Options) -->
+    { colour_code(DOM0, Path, Options, DOM) },
     dom_list(DOM, Path, Options).
+
+%!  colour_code(+DOM0, +Path, +Options, -DOM) is det.
+%
+%   Colour the code blocks (`pre` elements of class `code`) of the
+%   manual DOM that are Prolog.  The blocks have no type, so
+%   colour_code_blocks/3 decides whether a block is Prolog.  If the
+%   manual file Path is named after a library, e.g., `clpfd.html`, the
+%   blocks are coloured as if this library is loaded, making its
+%   operators known.  Code is not coloured without a server (help/1).
+
+colour_code(DOM0, Path, Options, DOM) :-
+    \+ no_server(Options),
+    findall(Text, code_block(DOM0, Text), Blocks),
+    Blocks \== [],
+    code_prelude(Path, Prelude),
+    catch(colour_code_blocks(Blocks, Coloured,
+			     [ prelude(Prelude),
+			       id_prefix('code:')
+			     ]),
+	  E, (print_message(warning, E), fail)),
+    !,
+    replace_code_blocks(DOM0, DOM, Coloured, []).
+colour_code(DOM, _, _, DOM).
+
+code_block(DOM, Text) :-
+    sub_term(element(pre, Attrs, [Text]), DOM),
+    memberchk(class=code, Attrs),
+    text(Text).
+
+text(Text) :-
+    (   string(Text)
+    ->  true
+    ;   atom(Text)
+    ).
+
+code_prelude(Path, Prelude) :-
+    file_base_name(Path, File),
+    file_name_extension(Base, html, File),
+    exists_source(library(Base)),
+    !,
+    format(string(Prelude), ':- use_module(library(~q)).', [Base]).
+code_prelude(_, "").
+
+replace_code_blocks(element(pre, Attrs, [Text]), Pre, [C|T], T) :-
+    memberchk(class=code, Attrs),
+    text(Text),
+    !,
+    (   C == (-)
+    ->  Pre = element(pre, Attrs, [Text])
+    ;   selectchk(class=code, Attrs, Attrs1),
+	Pre = element(pre, [class='code prolog-src'|Attrs1], [coloured(C)])
+    ).
+replace_code_blocks(element(E, A, C0), element(E, A, C), L0, L) :-
+    !,
+    replace_code_blocks(C0, C, L0, L).
+replace_code_blocks(List0, List, L0, L) :-
+    is_list(List0),
+    !,
+    foldl(replace_code_blocks, List0, List, L0, L).
+replace_code_blocks(T, T, L, L).
 
 dt_obj(element(dt,_,C), Obj) :-
     xpath(C, //a(@id=Atom), _),
@@ -888,6 +951,9 @@ dom_list(M:[H|T], Path, Options) -->
 dom(element(E, Atts, Content), Path, Options) -->
     !,
     dom_element(E, Atts, Content, Path, Options).
+dom(coloured(Content), _, _) -->               % See colour_code/4
+    !,
+    html(Content).
 dom(CDATA, _, _) -->
     html(CDATA).
 

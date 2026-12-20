@@ -171,6 +171,32 @@ pre.code
   background-color: #f8f8f8;
 }
 
+/* Code blocks coloured by colour_code_blocks/3.  Goals link to their
+   definition or documentation. */
+
+pre.prolog-src a              { color: inherit; text-decoration: none; }
+pre.prolog-src a:hover        { text-decoration: underline; }
+pre.prolog-src span[class|="head"] { font-weight: bold; }
+pre.prolog-src .functor       { font-weight: normal; }
+pre.prolog-src .goal-built_in,
+pre.prolog-src .goal-imported,
+pre.prolog-src .goal-autoload,
+pre.prolog-src .goal-global,
+pre.prolog-src .goal-library  { color: #0033b3; }
+pre.prolog-src .goal-dynamic,
+pre.prolog-src .goal-thread_local { color: #a020a0; }
+pre.prolog-src .var,
+pre.prolog-src .singleton     { color: #8b0000; }
+pre.prolog-src .quoted_atom,
+pre.prolog-src .string,
+pre.prolog-src .codes,
+pre.prolog-src .chars,
+pre.prolog-src .dcg-string,
+pre.prolog-src .dcg-codes,
+pre.prolog-src .dcg-chars     { color: #067d17; }
+pre.prolog-src .comment       { color: #6a737d; font-style: italic; }
+pre.prolog-src .answer        { color: #555; }
+
 /* Navigation bar */
 
 div.navhdr
