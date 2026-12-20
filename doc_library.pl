@@ -114,6 +114,7 @@ blocked('/swipl-lfr.pl').
 blocked('/dcg_basics.pl').              % deprecated file
 blocked('/readline.pl').                % conflicts with editline.pl
 blocked('/win_menu.pl').                % Leads to warnings without a console.
+blocked('/dialect/ifprolog.pl').        % Redefines system predicates
 blocked('http/js_grammar.pl').
 blocked('http/json.pl').
 blocked('http/json_convert.pl').
