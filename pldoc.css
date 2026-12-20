@@ -6,10 +6,71 @@
    <http://www.htmldog.com/guides/cssbeginner/selectors/>
 */
 
+/* Colours
+
+   All colours are custom properties, defined as light-dark(Light, Dark).
+   PlDoc does not set color-scheme, so the light colours are used unless
+   the page opts in to dark mode, e.g., using
+
+       :root { color-scheme: light dark; }   (follow the browser/OS)
+       :root { color-scheme: dark; }         (always dark)
+
+   The definitions use :where(:root), which has no specificity, so a
+   site can redefine any of them using a plain :root rule, regardless
+   of the order in which the stylesheets are loaded.
+*/
+
+:where(:root)
+{ --pldoc-text:            light-dark(#000000, #dddbd3);
+  --pldoc-text-soft:       light-dark(#444444, #c4c2ba);
+  --pldoc-quote:           light-dark(#555555, #b3b1aa);
+  --pldoc-muted:           light-dark(#888888, #8e8d87);
+  --pldoc-bg:              light-dark(#f6f5ee, #1f2227);  /* content */
+  --pldoc-surface:         light-dark(#ffffff, #282c33);  /* popups */
+  --pldoc-subtle-bg:       light-dark(#f0f0f0, #2a2e35);  /* navigation bar */
+  --pldoc-stripe-bg:       light-dark(#e0e0e0, #2b2f37);
+  --pldoc-comment-bg:      light-dark(#e5e5e5, #2b2f37);  /* listings */
+  --pldoc-code-bg:         light-dark(#f8f8f8, #191b20);
+  --pldoc-border:          light-dark(#cccccc, #434852);
+  --pldoc-table-border:    light-dark(blue, #4a6fa5);  /* wiki tables */
+  --pldoc-cell-border:     light-dark(gray, #5a606b);
+  --pldoc-shadow:          light-dark(#bbbbbb, rgba(0,0,0,0.6));
+  --pldoc-error:           light-dark(red, #ff6b6b);
+  --pldoc-builtin:         light-dark(navy, #8dbbea);
+  --pldoc-accent:          light-dark(#0c3d6e, #8dbbea);  /* blue as text */
+  --pldoc-bar:             light-dark(#0c3d6e, #1d4e80);  /* heading bars */
+  --pldoc-bar-text:        #ffffff;
+  --pldoc-bar-multi:       light-dark(#ef9439, #b4661c);
+  --pldoc-bar-public:      light-dark(#016300, #1d6b1c);
+  --pldoc-bar-private:     light-dark(#207ad4, #2a63a0);
+  --pldoc-bar-undoc:       light-dark(#ffbc87, #8f5a2e);
+  --pldoc-private-bg:      light-dark(#a3bcd5, #2c4a68);  /* summary table */
+  --pldoc-listing-text:    light-dark(#006400, #00ff00);  /* comments */
+  --pldoc-listing-border:  light-dark(currentColor, #434852);
+  --pldoc-line-no:         light-dark(#999999, #7d7c77);
+  --pldoc-line-no-bg:      light-dark(#f7f7f7, #191b20);
+  --pldoc-line-no-border:  light-dark(#dddddd, #434852);
+  --pldoc-changes-bg:      light-dark(#fff68f, #3f3b1c);
+
+  /* Prolog source (code blocks) and terms.  The dark colours are those
+     of PceEmacs, as defined by library(theme/dark). */
+  --pldoc-src-goal:        light-dark(#0033b3, #00ffff);
+  --pldoc-src-dynamic:     light-dark(#a020a0, #ff00ff);
+  --pldoc-src-var:         light-dark(#8b0000, #ff4500);
+  --pldoc-src-string:      light-dark(#067d17, #98fb98);
+  --pldoc-src-comment:     light-dark(#6a737d, #00ff00);
+  --pldoc-src-answer:      light-dark(#555555, #a9a9a2);
+  --pldoc-term-var:        light-dark(#8b0000, #ff4500);
+  --pldoc-term-nonvar-tail: light-dark(#880000, #ff4500);
+  --pldoc-term-quoted:     light-dark(#000080, #98fb98);
+  --pldoc-term-constraint: light-dark(#008b8b, #008b8b);
+  --pldoc-term-comment:    light-dark(#006600, #00ff00);
+}
+
 h1.file, h1.module, h1.dir, h1.wiki
 {
-  background-color: #0c3d6e;
-  color: #FFF;
+  background-color: var(--pldoc-bar);
+  color: var(--pldoc-bar-text);
   clear: both;
   padding: 4px 24px 4px 24px;
   font-size: 32px;
@@ -20,8 +81,8 @@ h1.file, h1.module, h1.dir, h1.wiki
 
 h2.wiki,h3.wiki,h4.wiki
 {
-  background-color: #0c3d6e;
-  color: #FFF;
+  background-color: var(--pldoc-bar);
+  color: var(--pldoc-bar-text);
   clear: both;
   padding: 2px 10px 2px 10px;
   font-size: 18px;
@@ -29,11 +90,11 @@ h2.wiki,h3.wiki,h4.wiki
 }
 
 .undef
-{ color: red;
+{ color: var(--pldoc-error);
 }
 
 a.builtin
-{ color: navy;
+{ color: var(--pldoc-builtin);
 }
 
 .defbody, dd.xpce-member
@@ -41,7 +102,7 @@ a.builtin
 }
 
 table.arglist
-{ border-top: 1px solid #888;
+{ border-top: 1px solid var(--pldoc-muted);
 }
 
 table.arglist td:nth-child(1)
@@ -65,7 +126,7 @@ span.nopredref
 span.pred-tag
 { float: right;
   font-style: italic;
-  color: #fff;
+  color: var(--pldoc-bar-text);
 }
 
 dl.tags dt
@@ -74,13 +135,13 @@ dl.tags dt
 
 dt.keyword-bug, dt.keyword-deprecated, dt.keyword-tbd
 { font-weight: bold;
-  color: red;
+  color: var(--pldoc-error);
 }
 
 dt.pubdef, dt.publicdef, dt.multidef, dt.privdef, dt.undoc, h2.undoc,
 dt.xpce-member
-{ background-color: #0c3d6e;
-  color: #fff;
+{ background-color: var(--pldoc-bar);
+  color: var(--pldoc-bar-text);
   padding: 2px 5px 0px 10px;
   margin-bottom: 5px;
   font-size: 18px;
@@ -88,13 +149,13 @@ dt.xpce-member
   overflow: hidden;
 }
 
-dt.pubdef    { background-color: #0c3d6e; }
-dt.xpce-member { background-color: #0c3d6e; }
-dt.multidef  { background-color: #ef9439; }
-dt.publicdef { background-color: #016300; }
-dt.privdef   { background-color: #207ad4; }
+dt.pubdef    { background-color: var(--pldoc-bar); }
+dt.xpce-member { background-color: var(--pldoc-bar); }
+dt.multidef  { background-color: var(--pldoc-bar-multi); }
+dt.publicdef { background-color: var(--pldoc-bar-public); }
+dt.privdef   { background-color: var(--pldoc-bar-private); }
 h2.undoc,
-dt.undoc     { background-color: #ffbc87; }
+dt.undoc     { background-color: var(--pldoc-bar-undoc); }
 
 img.action
 { border: 0;
@@ -140,12 +201,12 @@ dl.wiki dt
 table.wiki
 { margin-top: 0.7em;
   margin-left: 1.5em;
-  border: 1px outset blue;
+  border: 1px outset var(--pldoc-table-border);
   border-spacing: 0;
 }
 
 table.wiki td
-{ border: 1px inset gray;
+{ border: 1px inset var(--pldoc-cell-border);
   padding: 3px;
   vertical-align: top;
 }
@@ -168,7 +229,7 @@ pre.code
   padding-top: 5px;
   padding-left: 5px;
   padding-bottom: 5px;
-  background-color: #f8f8f8;
+  background-color: var(--pldoc-code-bg);
 }
 
 /* Code blocks coloured by colour_code_blocks/3.  Goals link to their
@@ -182,27 +243,27 @@ pre.prolog-src .goal-built_in,
 pre.prolog-src .goal-imported,
 pre.prolog-src .goal-autoload,
 pre.prolog-src .goal-global,
-pre.prolog-src .goal-library  { color: #0033b3; }
+pre.prolog-src .goal-library  { color: var(--pldoc-src-goal); }
 pre.prolog-src .goal-dynamic,
-pre.prolog-src .goal-thread_local { color: #a020a0; }
+pre.prolog-src .goal-thread_local { color: var(--pldoc-src-dynamic); }
 pre.prolog-src .var,
-pre.prolog-src .singleton     { color: #8b0000; }
+pre.prolog-src .singleton     { color: var(--pldoc-src-var); }
 pre.prolog-src .quoted_atom,
 pre.prolog-src .string,
 pre.prolog-src .codes,
 pre.prolog-src .chars,
 pre.prolog-src .dcg-string,
 pre.prolog-src .dcg-codes,
-pre.prolog-src .dcg-chars     { color: #067d17; }
-pre.prolog-src .comment       { color: #6a737d; font-style: italic; }
-pre.prolog-src .answer        { color: #555; }
+pre.prolog-src .dcg-chars     { color: var(--pldoc-src-string); }
+pre.prolog-src .comment       { color: var(--pldoc-src-comment); font-style: italic; }
+pre.prolog-src .answer        { color: var(--pldoc-src-answer); }
 
 /* Navigation bar */
 
 div.navhdr
 { border: 1px dotted;
   padding: 5px 5px 3px 5px;		/* top,right,bottom,left */
-  background-color: #f0f0f0;
+  background-color: var(--pldoc-subtle-bg);
   clear: both;
 }
 
@@ -216,9 +277,9 @@ div.navhdr div.search
 
 div.src_formats
 { text-align: right;
-  color: #444;
+  color: var(--pldoc-text-soft);
   font: smaller;
-  border: 1px #ccc solid;
+  border: 1px var(--pldoc-border) solid;
   padding-right: 5px;
   margin-bottom: 2px;
 }
@@ -238,10 +299,10 @@ table.summary th.category
   font-size: 150%;
   font-weight: bold;
   border: none;
-  color: #0c3d6c;
+  color: var(--pldoc-bar);
   padding-top: 0.5em;
   padding-bottom: 0.4em;
-  background-color:  #0c3d6c;
+  background-color:  var(--pldoc-bar);
 }
 
 table.summary th.category-bottom-sep
@@ -255,25 +316,25 @@ table.summary th.category-top-sep
 
 table.summary th.section
 { text-align: left;
-  background-color: #0c3d6c;
-  color: #FFF;
+  background-color: var(--pldoc-bar);
+  color: var(--pldoc-bar-text);
   padding: 6px 10px;
 }
 
 table.summary th.section a
 {
-   color: #FFF;
+   color: var(--pldoc-bar-text);
 }
 
 table.summary th
 { text-align: left;
-  background-color: #0c3d6e;
-  color: #FFF;
+  background-color: var(--pldoc-bar);
+  color: var(--pldoc-bar-text);
   padding: 6px 10px;
 }
 
 table.summary th a
-{ color: #FFF;
+{ color: var(--pldoc-bar-text);
 }
 
 table.summary td
@@ -282,17 +343,17 @@ table.summary td
 }
 
 table.summary td a
-{ color: #0c3d6e;
+{ color: var(--pldoc-accent);
 }
 
 tr.private
-{ color: #FFF;
-  background-color: #a3bcd5;
+{ color: var(--pldoc-bar-text);
+  background-color: var(--pldoc-private-bg);
   padding: 6px 10px;
 }
 
 table.summary tr.private td a
-{ color: #FFF;
+{ color: var(--pldoc-bar-text);
 }
 
 tr.private td
@@ -308,18 +369,18 @@ tr.public td
 div.navcontent
 { margin-left: 14em;
   margin-right: 58px;				/* Sync with website */
-  background-color: #f6f5ee;
+  background-color: var(--pldoc-bg);
   padding: 0px 5px;
   position: relative;
 }
 
 div.navwindow:hover
-{ box-shadow: 10px 10px 10px #bbb;
+{ box-shadow: 10px 10px 10px var(--pldoc-shadow);
 }
 
 div.navwindow
 { display: inline-block;
-  background-color: #f6f5ee;
+  background-color: var(--pldoc-bg);
   padding-right: 5px;
 }
 
@@ -337,7 +398,7 @@ div.navtree
   margin-left: 8px;
   margin-right: 1em;
   float: left;
-  background-color: #f6f5ee;
+  background-color: var(--pldoc-bg);
 }
 
 ul.nav
@@ -348,13 +409,13 @@ ul.nav
 
 li.nav.current > a
 { font-weight: bold;
-  color: #0c3d6e;
+  color: var(--pldoc-accent);
 }
 
 li.nav a
-{ color: #000;
+{ color: var(--pldoc-text);
   text-decoration: none;
-  background-color: #f6f5ee;
+  background-color: var(--pldoc-bg);
 }
 
 li.nav a:hover
@@ -417,8 +478,8 @@ div.pagination > .current
 }
 
 div.pagination > a
-{ background-color: #0c3d6e;
-  color: #FFF;
+{ background-color: var(--pldoc-bar);
+  color: var(--pldoc-bar-text);
   padding: 3px 1ex;
   border-radius: 3px;
   text-decoration: none;
@@ -463,14 +524,14 @@ span.synopsis-hdr
 }
 
 div.synopsis code
-{ background-color: #e0e0e0;
+{ background-color: var(--pldoc-stripe-bg);
 }
 
 span.autoload
 { margin-left: 5pt;
   font-style: italic;
   font-size: 80%;
-  color: #888;
+  color: var(--pldoc-muted);
 }
 
 span.builtin, span.cfunc
@@ -484,7 +545,7 @@ span.anot
   font-style: italic;
   font-size: smaller;
   padding-top: 0.2em;
-  color: #fff;
+  color: var(--pldoc-bar-text);
 }
 
 span.file_anot
@@ -492,12 +553,12 @@ span.file_anot
   margin-right: 5pt;
   font-style: italic;
   font-size: 60%;
-  color: #fff;
+  color: var(--pldoc-bar-text);
 }
 
 /* Footnotes from latex2html */
 .fn {
-    color: red;
+    color: var(--pldoc-error);
     font-size: 70%;
 }
 
@@ -506,11 +567,11 @@ span.file_anot
     top: auto;
     left: 10%;
     right: 10%
-    border: 1px solid #000;
-    box-shadow: 5px 5px 5px #bbb;
+    border: 1px solid var(--pldoc-text);
+    box-shadow: 5px 5px 5px var(--pldoc-shadow);
     display: none;
-    background: #fff;
-    color: #000;
+    background: var(--pldoc-surface);
+    color: var(--pldoc-text);
     margin-top: 25px;
     padding: 8px 12px;
     font-size: larger;
@@ -532,11 +593,11 @@ span.sec-title
 /* Listing support */
 
 dl.comment, div.comment
-{ color: #006400;
-  border: 2px inset;
+{ color: var(--pldoc-listing-text);
+  border: 2px inset var(--pldoc-listing-border);
   padding: 5px 5px 0px 5px;
 
-  background-color: #e5e5e5;
+  background-color: var(--pldoc-comment-bg);
   margin-top: 2em;
   margin-bottom: 1em;
 }
@@ -550,10 +611,10 @@ pre.listing
 
 span.line-no
 { font-weight: normal;
-  color: #999;
-  background-color: #f7f7f7;
+  color: var(--pldoc-line-no);
+  background-color: var(--pldoc-line-no-bg);
   padding-right: 4px;
-  border-right: 1px solid #ddd;
+  border-right: 1px solid var(--pldoc-line-no-border);
   margin-right: 5px;
 }
 
@@ -567,13 +628,13 @@ a.prolog_version
 }
 
 a.nofile				/* non-existing file-link */
-{ color: black;
+{ color: var(--pldoc-text);
   font-family: monospace;
   text-decoration: none;
 }
 
 a.nofile:hover				/* non-existing file-link */
-{ color: red;
+{ color: var(--pldoc-error);
   text-decoration: underline;
 }
 
@@ -600,37 +661,37 @@ table.latex th
 }
 
 table.latex tr.hline td
-{ border-top: 1px solid black;
+{ border-top: 1px solid var(--pldoc-text);
 }
 
 table.latex tr.hline th
-{ border-top: 1px solid black;
+{ border-top: 1px solid var(--pldoc-text);
 }
 
 table.frame-box
-{ border: 2px solid black;
+{ border: 2px solid var(--pldoc-text);
 }
 
 /* Term rendering */
 
 span.pl-ellipsis	{}
-span.pl-var		{color:#8b0000;font-style:italic;}
-span.pl-avar		{color:#8b0000;font-style:italic;}
+span.pl-var		{color:var(--pldoc-term-var);font-style:italic;}
+span.pl-avar		{color:var(--pldoc-term-var);font-style:italic;}
 span.pl-atom		{}
-span.pl-quoted-atom	{color:#000080;}
-span.pl-string		{color:#000080;}
+span.pl-quoted-atom	{color:var(--pldoc-term-quoted);}
+span.pl-string		{color:var(--pldoc-term-quoted);}
 span.pl-int		{}
 span.pl-float		{}
 span.pl-curl		{}
 span.pl-compound	{}
 span.pl-list		{}
-span.pl-var-tail	{color:#8b0000;font-style:italic;}
-span.pl-nonvar-tail	{color:#800;}
+span.pl-var-tail	{color:var(--pldoc-term-var);font-style:italic;}
+span.pl-nonvar-tail	{color:var(--pldoc-term-nonvar-tail);}
 span.pl-compound	{}
 span.pl-dict		{}
 span.pl-key		{font-weight:bold;}
-span.pl-constraint	{color:#008b8b;}
-span.pl-comment		{color: #060; font-style: italic;}
+span.pl-constraint	{color:var(--pldoc-term-constraint);}
+span.pl-comment		{color: var(--pldoc-term-comment); font-style: italic;}
 span.pl-blob {
    border-radius: 1em;
    background-color: #444;
@@ -646,10 +707,10 @@ span.pl-compound.pl-level-0 > .pl-postfix
 {font-weight:bold;}
 
 blockquote
-{ border-left: 5px solid #ccc;
+{ border-left: 5px solid var(--pldoc-border);
   margin-left: 5px;
   padding: 0px 14px;
-  color: #555;
+  color: var(--pldoc-quote);
 }
 
 code.copy::after, a.copy::after
@@ -659,7 +720,7 @@ code.copy::after, a.copy::after
 }
 
 code.copy::after
-{ background-color: #f6f5ee;
+{ background-color: var(--pldoc-bg);
 }
 
 code.copy, a.copy
@@ -668,9 +729,9 @@ code.copy, a.copy
 
 div.pldoc-changes
 { width: 90%;
-  background: #fff68f;
+  background: var(--pldoc-changes-bg);
   margin: auto;
-  border: 1px solid #888;
+  border: 1px solid var(--pldoc-muted);
 }
 
 div.pldoc-changes ul
@@ -686,7 +747,7 @@ div.pldoc-changes-header
 div.pldoc-changes-footer
 { margin-right: 1ex;
   text-align: right;
-  color: #888;
+  color: var(--pldoc-muted);
   font-size: 80%;
   font-style: italic;
 }

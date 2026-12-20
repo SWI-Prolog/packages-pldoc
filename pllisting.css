@@ -1,4 +1,11 @@
-/*  Goals are links to their definition or documentation.  These links
+/*  Colours for the HTML rendering of Prolog source by doc_htmlsrc.pl
+
+    Colours are written as light-dark(Light, Dark).  As with pldoc.css,
+    the dark colours are only used if the page opts in to dark mode
+    using the CSS color-scheme property.  The dark colours are those of
+    PceEmacs, as defined by library(theme/dark).
+
+    Goals are links to their definition or documentation.  These links
     keep the colour of the goal and are only underlined on hover.
 */
 
@@ -6,45 +13,45 @@ pre.listing a			{ color: inherit; text-decoration: none; }
 pre.listing a:hover		{ text-decoration: underline; }
 
 span.goal-built_in
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
 }
 
 span.goal-imported
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
 }
 
 span.goal-autoload
-{ color: #000080;
+{ color: light-dark(#000080, #008b8b);
 }
 
 span.goal-global
-{ color: #000080;
+{ color: light-dark(#000080, #008b8b);
 }
 
 span.goal-undefined
-{ color: red;
+{ color: light-dark(red, #ffa500);
 }
 
 span.goal-thread_local
-{ color: #ff00ff;
+{ color: light-dark(#ff00ff, #ff00ff);
   text-decoration: underline;
 }
 
 span.goal-dynamic
-{ color: #ff00ff;
+{ color: light-dark(#ff00ff, #ff00ff);
 }
 
 span.goal-multifile
-{ color: #000080;
+{ color: light-dark(#000080, #98fb98);
 }
 
 span.goal-expanded
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
   text-decoration: underline;
 }
 
 span.goal-extern
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
   text-decoration: underline;
 }
 
@@ -53,50 +60,50 @@ span.goal-recursion
 }
 
 span.goal-meta
-{ color: #8b0000;
+{ color: light-dark(#8b0000, #8b0000);
 }
 
 span.goal-foreign
-{ color: #00ced1;
+{ color: light-dark(#00ced1, #00ced1);
 }
 
 span.goal-constraint
-{ color: #008b8b;
+{ color: light-dark(#008b8b, #008b8b);
 }
 
 span.head-exported
 { font-weight: bold;
-  color: blue;
+  color: light-dark(blue, #00ffff);
 }
 
 span.head-extern
 { font-weight: bold;
-  color: blue;
+  color: light-dark(blue, #00ffff);
 }
 
 span.head-dynamic
 { font-weight: bold;
-  color: #ff00ff;
+  color: light-dark(#ff00ff, #ff00ff);
 }
 
 span.head-multifile
 { font-weight: bold;
-  color: #000080;
+  color: light-dark(#000080, #98fb98);
 }
 
 span.head-unreferenced
 { font-weight: bold;
-  color: red;
+  color: light-dark(red, #ff0000);
 }
 
 span.head-hook
 { text-decoration: underline;
-  color: blue;
+  color: light-dark(blue, #00ffff);
 }
 
 span.head-constraint
 { font-weight: bold;
-  color: #008b8b;
+  color: light-dark(#008b8b, #008b8b);
 }
 
 span.head
@@ -104,15 +111,15 @@ span.head
 }
 
 span.comment
-{ color: #006400;
+{ color: light-dark(#006400, #00ff00);
 }
 
 span.structured_comment
-{ color: #006400;
+{ color: light-dark(#006400, #00ff00);
 }
 
 span.directive
-{ background-color: #e5e5e5;
+{ background-color: light-dark(#e5e5e5, #333333);
   padding-top: 0;
   display: block;
 }
@@ -122,39 +129,39 @@ span.method
 }
 
 span.var
-{ color: #8b0000;
+{ color: light-dark(#8b0000, #ff4500);
   font-style: italic;
 }
 
 span.unbound
 { font-weight: bold;
-  color: red;
+  color: light-dark(red, #ff0000);
 }
 
 span.quoted_atom
-{ color: #000080;
+{ color: light-dark(#000080, #98fb98);
 }
 
 span.string
-{ color: #000080;
+{ color: light-dark(#000080, #98fb98);
 }
 
 span.nofile
-{ color: red;
+{ color: light-dark(red, #ff0000);
 }
 
 span.file
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
   text-decoration: underline;
 }
 
 span.class-built_in
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
   text-decoration: underline;
 }
 
 span.class-library
-{ color: #000080;
+{ color: light-dark(#000080, #98fb98);
   text-decoration: underline;
 }
 
@@ -171,12 +178,12 @@ span.class-user
 }
 
 span.class-undefined
-{ color: red;
+{ color: light-dark(red, #ff0000);
   text-decoration: underline;
 }
 
 span.prolog_data
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
   text-decoration: underline;
 }
 
@@ -189,24 +196,24 @@ span.delimiter
 }
 
 span.expanded
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
   text-decoration: underline;
 }
 
 span.hook
-{ color: blue;
+{ color: light-dark(blue, #00ffff);
   text-decoration: underline;
 }
 
 span.error
-{ background-color: #ffa500;
+{ background-color: light-dark(#ffa500, #ffa500);
 }
 
 span.type_error
-{ background-color: #ffa500;
+{ background-color: light-dark(#ffa500, #ffa500);
 }
 
 span.syntax_error
-{ background-color: red;
+{ background-color: light-dark(red, #ffa500);
 }
 
