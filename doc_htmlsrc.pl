@@ -90,11 +90,26 @@ the same source, and otherwise to its documentation.
 
 
 :- thread_local
-    lineno/0,                       % print line-no on next output
-    nonl/0,                         % previous tag implies nl (block level)
     id/1,                           % Emitted ids
     head_anchor/2,                  % Offset, Id: anchor of first head
+    pi_href_cache/3,                % Name, Arity, HREF (or `-`)
     htmlsrc_option/1.               % Options for this conversion
+
+%   The flags below are tested or changed for (almost) every character
+%   or line.  They are global variables rather than dynamic predicates
+%   because calling a dynamic predicate must skip the erased clauses that
+%   are not yet garbage collected.
+%
+%     - pldoc_lineno
+%       If `true`, print the line number on the next output
+%     - pldoc_nonl
+%       If `true`, the previous tag implies a newline (block level)
+
+set_output_flag(Name, Value) :-
+    nb_setval(Name, Value).
+
+output_flag(Name) :-
+    nb_current(Name, true).
 
 %!  source_to_html(+In:filename, +Out, :Options) is det.
 %
@@ -156,8 +171,8 @@ source_to_html(Src, stream(Out), MOptions) :-
     ;   file_base_name(Src, Title),
         HeadOptions = [title(Title)|Options]
     ),
-    retractall(lineno),             % play safe
-    retractall(nonl),               % play safe
+    set_output_flag(pldoc_lineno, false),  % play safe
+    set_output_flag(pldoc_nonl, false),    % play safe
     retractall(id(_)),
     (   option(fragments(Fragments), Options)
     ->  true
@@ -174,7 +189,8 @@ source_to_html(Src, stream(Out), MOptions) :-
         ( erase(Ref),
           close(In),
           retractall(htmlsrc_option(_)),
-          retractall(head_anchor(_,_))
+          retractall(head_anchor(_,_)),
+          retractall(pi_href_cache(_,_,_))
         )),
     print_html_footer(Out, Options).
 source_to_html(Src, FileSpec, Options) :-
@@ -214,6 +230,7 @@ fragment_in(Start, End, fragment(S, E, _, _)) :-
 init_settings(Fragments, Options) :-
     retractall(htmlsrc_option(_)),
     retractall(head_anchor(_,_)),
+    retractall(pi_href_cache(_,_,_)),
     option(id_prefix(Prefix), Options, ''),
     assertz(htmlsrc_option(id_prefix(Prefix))),
     (   option(line_numbers(false), Options)
@@ -441,19 +458,19 @@ start_fragment(Class, _, Out, State, [span(class(SpanClass))|State]) :-
 end_fragment(_, _, [nop|State], State) :- !.
 end_fragment(Out, _, [goal_link(Tag)|State], State) :-
     !,
-    retractall(nonl),
+    set_output_flag(pldoc_nonl, false),
     format(Out, '</a></~w>', [Tag]).
 end_fragment(Out, In, [span(class(directive))|State], State) :-
     !,
     copy_full_stop(In, Out),
     format(Out, '</span>', []),
     (   peek_code(In, 10),
-        \+ nonl
-    ->  assert(nonl)
+        \+ output_flag(pldoc_nonl)
+    ->  set_output_flag(pldoc_nonl, true)
     ;   true
     ).
 end_fragment(Out, _, [Open|State], State) :-
-    retractall(nonl),
+    set_output_flag(pldoc_nonl, false),
     functor(Open, Element, _),
     format(Out, '</~w>', [Element]).
 
@@ -508,13 +525,23 @@ mode_id(Mode, Id) :-
 %
 %   HREF links to the definition of the predicate of Goal.  This is
 %   the first clause if the predicate is defined in the source and
-%   otherwise its documentation.
+%   otherwise its documentation.  As finding the documentation is slow
+%   and most predicates are called many times, the result is cached for
+%   the duration of the conversion.
 
 goal_href(Goal, HREF) :-
     htmlsrc_option(links),
     callable(Goal),
     functor(Goal, Name, Arity, _),
-    catch(pi_href(Name/Arity, HREF), _, fail).
+    (   pi_href_cache(Name, Arity, Cached)
+    ->  true
+    ;   catch(pi_href(Name/Arity, Cached), _, fail)
+    ->  assertz(pi_href_cache(Name, Arity, Cached))
+    ;   Cached = (-),
+        assertz(pi_href_cache(Name, Arity, Cached))
+    ),
+    Cached \== (-),
+    HREF = Cached.
 
 pi_href(PI, HREF) :-
     pi_id(PI, Id),
@@ -565,7 +592,7 @@ copy_to(In, End, Out, State, [pre(class(listing))|State]) :-
     line_count(In, Line0),
     read_to(In, End, Codes0),
     delete_leading_white_lines(Codes0, Codes, Line0, Line),
-    assert(lineno),
+    set_output_flag(pldoc_lineno, true),
     write_codes(Codes, Line, Out).
 
 copy_codes(Codes, Line, Out, State, State) :-
@@ -575,7 +602,7 @@ copy_codes(Codes, Line, Out, State, State) :-
 copy_codes(Codes0, Line0, Out, State, State) :-
     format(Out, '<pre class="listing">~n', []),
     delete_leading_white_lines(Codes0, Codes, Line0, Line),
-    assert(lineno),
+    set_output_flag(pldoc_lineno, true),
     write_codes(Codes, Line, Out).
 
 
@@ -677,13 +704,13 @@ write_codes([H|T], L0, Out) :-
 %
 %           * Use HTML entities for =|<&>|=
 %           * If a line-no-tag is requested, write it
-%           * On \n, post a line-no request.  If nonl/0 is set,
+%           * On \n, post a line-no request.  If pldoc_nonl is set,
 %             do _not_ emit a newline as it is implied by the
 %             closed environment.
 
 content_escape(_, Out, L, _) :-
-    (   lineno
-    ->  retractall(lineno),
+    (   output_flag(pldoc_lineno)
+    ->  set_output_flag(pldoc_lineno, false),
         (   htmlsrc_option(line_numbers)
         ->  write_line_no(L, Out)
         ;   true
@@ -694,11 +721,11 @@ content_escape(_, Out, L, _) :-
 content_escape(0'\n, Out, L0, L) :-
     !,
     L is L0 + 1,
-    (   retract(nonl)
-    ->  true
+    (   output_flag(pldoc_nonl)
+    ->  set_output_flag(pldoc_nonl, false)
     ;   nl(Out)
     ),
-    assert(lineno).
+    set_output_flag(pldoc_lineno, true).
 content_escape(0'<, Out, L, L) :-
     !,
     format(Out, '&lt;', []).
