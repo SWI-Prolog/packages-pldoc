@@ -394,7 +394,7 @@ face_tokens([]) -->
 face_tokens(Tokens) -->
     face_token(H),                          % Deal with embedded *|...|*, etc.
     token('|'),
-    face_tokens(Face),
+    plain_tokens(Face),
     token('|'),
     face_token(H),
     !,
@@ -403,6 +403,20 @@ face_tokens(Tokens) -->
 face_tokens([H|T]) -->
     token(H),
     face_tokens(T).
+
+%!  plain_tokens(-Tokens)// is nondet.
+%
+%   Tokens between the delimiters of an embedded `*|...|*`.  These are
+%   not interpreted as nested embedded faces.  Doing so makes the search
+%   for the closing delimiter exponential in the number of face tokens
+%   that follow if the closing delimiter is not there, as in `=|*|=`,
+%   where `*` also opens a face.
+
+plain_tokens([]) -->
+    [].
+plain_tokens([H|T]) -->
+    token(H),
+    plain_tokens(T).
 
 face_token(=) --> [=].
 face_token(*) --> [*].
